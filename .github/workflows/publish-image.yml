@@ -1,0 +1,73 @@
+# Nombre del workflow.
+name: SGU - Build and Publish Image
+
+# Eventos de activacion.
+on:
+  # Ejecutar cuando se actualice main.
+  push:
+    branches: [main]
+  # Permitir ejecucion manual.
+  workflow_dispatch:
+
+# Permisos generales.
+permissions:
+  contents: read
+
+# Trabajos del pipeline.
+jobs:
+  # Validar antes de publicar.
+  quality-and-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Descargar el codigo.
+      - uses: actions/checkout@v4
+
+      # Configurar Node.js.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Validar el proyecto.
+      - run: npm ci
+      - run: npx --yes @redocly/cli lint docs/openapi.yaml
+      - run: npm test
+
+  # Construir y publicar la imagen.
+  publish:
+    # Exigir validacion exitosa.
+    needs: quality-and-test
+    # Publicar solamente desde main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    # Permisos de publicacion.
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # Descargar el codigo.
+      - uses: actions/checkout@v4
+
+      # Configurar Docker Buildx.
+      - uses: docker/setup-buildx-action@v3
+
+      # Autenticarse en GHCR.
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Construir y publicar la imagen.
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/arturosq007/sgu-api:${{ github.sha }}
+
+      # Registrar el digest de la imagen.
+      - run: echo "${{ steps.build.outputs.digest }}"
