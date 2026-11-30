@@ -1,0 +1,55 @@
+# Nombre del workflow.
+name: SGU - Continuous Integration
+
+# Eventos de activacion.
+on:
+  # Validar solicitudes de integracion.
+  pull_request:
+    # Rama objetivo.
+    branches: [main]
+
+  # Validar cambios integrados.
+  push:
+    # Rama objetivo.
+    branches: [main]
+
+  # Permitir ejecucion manual.
+  workflow_dispatch:
+
+# Permisos minimos.
+permissions:
+  # Lectura del repositorio.
+  contents: read
+
+# Trabajos del pipeline.
+jobs:
+  # Trabajo de validacion.
+  quality-and-test:
+    # Runner Linux.
+    runs-on: ubuntu-latest
+
+    # Pasos de ejecucion.
+    steps:
+      # Descargar el codigo.
+      - uses: actions/checkout@v4
+
+      # Configurar Node.js.
+      - uses: actions/setup-node@v4
+        # Parametros de configuracion.
+        with:
+          # Version de Node.js.
+          node-version: 24
+          # Cache de dependencias.
+          cache: npm
+
+      # Instalar dependencias.
+      - run: npm ci
+
+      # Validar contrato OpenAPI.
+      - run: npx --yes @redocly/cli lint docs/openapi.yaml
+
+      # Ejecutar pruebas automatizadas.
+      - run: npm test
+
+      # Construir imagen Docker.
+      - run: docker build -t sgu-api:ci .
